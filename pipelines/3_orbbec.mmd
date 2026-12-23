@@ -1,0 +1,17 @@
+flowchart LR
+    FN["🎥 3 Orbbec Femto Bolt<br/>Câble Sync Master / Sub1 / Sub2 (.bag x3)"]
+    FN -->|".bag x3"| EXT["🐍 extract_bag.py (rosbags + OpenCV)<br/>Batch RGB + Depth 16-bit"]
+
+    %% Branche Squelette Biomécanique 3D
+    EXT -->|"_rgb.mp4 x3"| CAL["📐 Pose2Sim Calibration<br/>Calib_scene.toml"]
+    EXT -->|"_rgb.mp4 x3"| P2S["🌐 Pose2Sim (perfanalytics/pose2sim)<br/>Triangulation 3D + IK"]
+    CAL --> P2S
+    P2S -->|".trc + .mot + .osim"| BL["🟠 Blender 4.5+<br/>Retargeting & Export .fbx"]
+    BL -->|".fbx"| UN["⚫ Unity"]
+    BL -->|".fbx"| UE["🔵 Unreal Engine"]
+
+    %% Branche Nuage de points 3D / Volumétrie
+    EXT -->|"_depth_mm.npz x3"| O3D["🧊 Fusion Open3D (Python)<br/>Reprojection 3D multi-vues"]
+    CAL -->|"Extrinsèques .toml"| O3D
+    O3D -->|"Maillage / Nuage .ply / .abc"| BL
+    O3D -->|"Nuage de points / VFX"| TD["🟣 TouchDesigner"]

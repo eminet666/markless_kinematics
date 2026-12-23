@@ -1,0 +1,6 @@
+flowchart LR
+    W1["📷 1 Webcam<br/>Flux USB / .mp4"] -->|".mp4"| S2D["🏃 Sports2D (perfanalytics/sports2d)<br/>Détection 2D + Mise à l'échelle + IK"]
+    S2D -->|".trc (marqueurs 3D)"| BL["🟠 Blender 4.5+<br/>Add-on OpenSim / Pose2Sim"]
+    S2D -->|".mot (angles articulaires)"| BL
+    BL -->|"Export .fbx (Retargeting)"| UN["⚫ Unity (Humanoid Rig)"]
+    BL -->|"Export .fbx (Retargeting)"| UE["🔵 Unreal Engine"]

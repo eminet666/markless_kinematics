@@ -1,0 +1,16 @@
+flowchart LR
+    F1["🎥 1 Orbbec Femto Bolt<br/>Orbbec Viewer (.bag) ou K4A (.mkv)"]
+
+    %% Voie A : Biomécanique Sports2D
+    F1 -->|".bag (ROS1)"| EXT["🐍 extract_bag.py (rosbags + OpenCV)<br/>Extraction RGB + Depth + fx"]
+    EXT -->|"_rgb.mp4 + fx"| S2D["🏃 Sports2D (perfanalytics/sports2d)<br/>Sorties : .trc + .mot"]
+    S2D -->|".trc / .mot"| BL["🟠 Blender 4.5+<br/>Animation & Export .fbx"]
+    BL -->|".fbx"| UN["⚫ Unity"]
+    BL -->|".fbx"| UE["🔵 Unreal Engine"]
+
+    %% Voie B : Depth & Temps Réel K4A
+    EXT -->|"_depth_mm.npz / _depth.mp4"| TD["🟣 TouchDesigner<br/>Nuage de points / Depth Keying"]
+    F1 -->|".mkv / USB Direct"| K4A["📦 OrbbecSDK-K4A-Wrapper<br/>+ Body Tracking SDK (32 joints)"]
+    K4A -->|"Flux RGB-D / OSC"| TD
+    K4A -->|"Plugin Unity / C#"| UN
+    K4A -->|"LiveLink / C++"| UE

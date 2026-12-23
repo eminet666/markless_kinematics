@@ -1,0 +1,55 @@
+# ==========================================
+# Dossiers spécifiques au projet
+# ==========================================
+
+# ========= sports2D ==========
+sports2D_old/
+_patch_backup/
+
+# ========= pose2sim ==========
+pose2sim_old/
+pose2sim/DEMO/
+pose2sim/DEMO3/
+
+
+# ========= common ==========
+**/_patch/
+**/z_*/
+z_*
+
+# ==========================================
+# Environnements virtuels Python (sécurité)
+# ==========================================
+**/.venv312/
+**/.venv311/
+
+# ==========================================
+# Caches et fichiers compilés Python
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# ==========================================
+# Outils de test, qualité et Jupyter
+# ==========================================
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ==========================================
+# Variables d'environnement et secrets
+# ==========================================
+.env
+.env.*
+
+# ==========================================
+# VS Code & Fichiers système
+# ==========================================
+.vscode/
+.DS_Store
+Thumbs.db

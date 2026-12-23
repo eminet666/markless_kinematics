@@ -1,0 +1,8 @@
+flowchart LR
+    WN["📷 3 Webcams (Multi-vues)<br/>Captures simultanées (.mp4 x3)"]
+    WN -->|"calib_cam1..3.mp4"| CAL["📐 Pose2Sim Calibration<br/>Génère Calib_scene.toml"]
+    WN -->|"capture_cam1..3.mp4"| P2S["🌐 Pose2Sim (perfanalytics/pose2sim)<br/>Pose 2D + Triangulation 3D + IK"]
+    CAL -->|"Calib_scene.toml"| P2S
+    P2S -->|".trc + .mot + .osim"| BL["🟠 Blender 4.5+<br/>Add-on OpenSim / Retargeting"]
+    BL -->|"Export .fbx"| UN["⚫ Unity (Humanoid)"]
+    BL -->|"Export .fbx"| UE["🔵 Unreal Engine"]
