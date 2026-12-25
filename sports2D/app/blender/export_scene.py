@@ -1,14 +1,20 @@
-"""Exécuté par Blender : importe les .bvh puis exporte. Usage : ... --python ce_fichier -- job.json"""
+"""Exécuté par Blender : importe les .bvh, les place et les synchronise, puis exporte. Usage : ... --python ce_fichier -- job.json"""
 import json
 import sys
-from math import cos, pi, sin
+from math import atan2, cos, pi, sin
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # racine du projet
+
+from app.core import placement  # noqa: E402
 
 FBX = dict(use_selection=True, object_types={"ARMATURE", "MESH"}, add_leaf_bones=False, bake_anim=True,
            bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False, axis_forward="-Z", axis_up="Y")
+FEET = ("calcn_r", "calcn_l", "toes_r", "toes_l")
+SOLE = 0.015  # hauteur des articulations du pied au-dessus de la semelle (m)
 
 
 def capsule(start, end, r0, r1, lateral, width, sides=12):
@@ -79,6 +85,114 @@ def add_mannequin(armature):
     return body
 
 
+def root_bone(armature):
+    return next(b for b in armature.data.bones if not b.parent)
+
+
+def lowest_foot(armature):
+    """Hauteur du pied le plus bas à l'image courante."""
+    bones = [armature.pose.bones[n] for n in FEET if n in armature.pose.bones]
+    points = [b.head for b in bones] or [p for b in armature.pose.bones for p in (b.head, b.tail)]
+    return min((armature.matrix_world @ p).z for p in points)
+
+
+def heading(armature):
+    """Angle au sol de la ligne des hanches à l'image courante (None sans fémurs)."""
+    bones = armature.pose.bones
+    if "femur_r" not in bones or "femur_l" not in bones:
+        return None
+    hips = armature.matrix_world.to_3x3() @ (bones["femur_l"].head - bones["femur_r"].head)
+    return atan2(hips.y, hips.x)
+
+
+def turn_rest_pose(armature):
+    """Oriente la T-pose (image 1) comme la première image de mouvement (image 2)."""
+    scene, pose = bpy.context.scene, armature.pose.bones[root_bone(armature).name]
+    scene.frame_set(2)
+    target, motion = heading(armature), pose.rotation_euler.copy()
+    scene.frame_set(1)
+    current = heading(armature)
+    if target is None or current is None or pose.rotation_mode in ("QUATERNION", "AXIS_ANGLE"):
+        return
+    pivot = Matrix.Translation(armature.matrix_world @ pose.head)
+    turn = pivot @ Matrix.Rotation(target - current, 4, "Z") @ pivot.inverted()
+    matrix = armature.matrix_world.inverted() @ turn @ armature.matrix_world @ pose.matrix
+    local = pose.bone.matrix_local.inverted() @ matrix  # os racine, sans parent
+    pose.rotation_euler = local.to_euler(pose.rotation_mode, motion)
+    pose.keyframe_insert("rotation_euler", frame=1)
+
+
+def read_tracks(armature):
+    """Bassin et pied le plus bas, images de mouvement seules (l'image 1 est la T-pose)."""
+    scene, name, track, feet = bpy.context.scene, root_bone(armature).name, [], []
+    for frame in range(2, int(armature.animation_data.action.frame_range[1]) + 1):
+        scene.frame_set(frame)
+        track.append(armature.matrix_world @ armature.pose.bones[name].head)
+        feet.append(lowest_foot(armature))
+    return track, feet
+
+
+def move_pelvis(armature, track, deltas, lifts, rest_lift):
+    """Écrit les clés du bassin décalé. La T-pose suit la première position."""
+    bone = root_bone(armature)
+    pose = armature.pose.bones[bone.name]
+    to_local = (armature.matrix_world @ bone.matrix_local).to_3x3().inverted()
+    scene = bpy.context.scene
+    scene.frame_set(1)
+    rest = armature.matrix_world @ pose.head
+    first = track[0] + Vector((*deltas[0], 0))
+    moves = [Vector((first.x - rest.x, first.y - rest.y, rest_lift))]
+    moves += [Vector((*d, lift)) for d, lift in zip(deltas, lifts)]
+    for frame, move in enumerate(moves, start=1):
+        scene.frame_set(frame)
+        pose.location = pose.location + to_local @ move
+        pose.keyframe_insert("location", frame=frame)
+
+
+def curves(action):
+    """Courbes d'animation, avec les actions à couches (4.4+) ou anciennes."""
+    if getattr(action, "layers", None):
+        return [c for layer in action.layers for strip in layer.strips
+                for bag in strip.channelbags for c in bag.fcurves]
+    return list(action.fcurves)
+
+
+def retime(armature, offset, tpose, end):
+    """Image 1 = début de l'analyse ; T-pose en image 0 ou supprimée."""
+    for curve in curves(armature.animation_data.action):
+        keys = curve.keyframe_points
+        rest, first = keys[0].co.y, keys[1].co.y
+        keys.remove(keys[0])
+        for key in keys:
+            key.co.x += offset - 1
+            key.handle_left.x += offset - 1
+            key.handle_right.x += offset - 1
+        # Entrée tardive ou sortie anticipée : pose tenue, toutes les animations ont la même durée
+        added = ([(0, rest)] if tpose else []) + ([(1, first)] if offset else [])
+        if keys[-1].co.x < end:
+            added.append((end, keys[-1].co.y))
+        for frame, value in added:
+            keys.insert(frame, value, options={"FAST"}).interpolation = "LINEAR"
+        keys.sort()
+        curve.update()
+
+
+def place(armatures, job, end):
+    tracks, feet = zip(*[read_tracks(a) for a in armatures])
+    deltas = placement.shifts(tracks, job["placement"], job["separate"])
+    radius = round(0.6 * (job["fps"] or 30))  # les sauts de moins de 1,2 s sont conservés
+    for armature, track, heights, delta, person in zip(armatures, tracks, feet, deltas, job["people"]):
+        lifts, rest_lift = [0.0] * len(track), 0.0
+        if job["tpose"]:
+            turn_rest_pose(armature)
+        if job["ground"]:
+            lifts = placement.ground_lifts(heights, radius, SOLE)
+            bpy.context.scene.frame_set(1)
+            rest_lift = SOLE - lowest_foot(armature)
+        move_pelvis(armature, track, delta, lifts, rest_lift)
+        retime(armature, person["offset"], job["tpose"], end)
+
+
 def export(objects, base, formats):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
@@ -88,21 +202,34 @@ def export(objects, base, formats):
     if "fbx_unreal" in formats:
         bpy.ops.export_scene.fbx(filepath=f"{base}_unreal.fbx", apply_scale_options="FBX_SCALE_NONE", **FBX)
     if "glb" in formats:
-        bpy.ops.export_scene.gltf(filepath=f"{base}.glb", export_format="GLB", use_selection=True)
+        bpy.ops.export_scene.gltf(filepath=f"{base}.glb", export_format="GLB", use_selection=True,
+                                  export_animation_mode="ACTIVE_ACTIONS")  # une seule animation, synchrone
 
 
 def main(job):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene, people, last = bpy.context.scene, [], 1
+    armatures = []
     for number, person in enumerate(job["people"]):
         bpy.ops.import_anim.bvh(filepath=person["bvh"], update_scene_fps=True, update_scene_duration=True)
         armature = bpy.context.object
         armature.name = armature.data.name = person["name"]
-        last = max(last, int(armature.animation_data.action.frame_range[1]))
+        frames = int(armature.animation_data.action.frame_range[1]) - 1  # sans la T-pose
+        if frames < 1:
+            raise ValueError(f"{person['bvh']} ne contient aucune image de mouvement")
+        last = max(last, person["offset"] + frames)
+        armatures.append(armature)
         objects = [armature] + ([add_mannequin(armature)] if job["mannequin"] else [])
         people.append((armature.name, objects))
         print(f"{100 * (number + 1) // (2 * len(job['people']))}%|", flush=True)
-    scene.frame_start, scene.frame_end = 1, last
+    place(armatures, job, last)
+    scene.frame_start, scene.frame_end = 0 if job["tpose"] else 1, last
+    if job["fps"]:  # cadence réelle de la vidéo, 29,97 compris
+        scene.render.fps = round(job["fps"])
+        scene.render.fps_base = scene.render.fps / job["fps"]
+    scene.frame_set(scene.frame_start)
+    for warning in job["warnings"]:
+        print(f"Attention : {warning}")
     base = Path(job["out"]) / job["stem"]
     groups = [(f"{base}_{name}", objs) for name, objs in people] if job["separate"] else [
         (str(base), [o for _, objs in people for o in objs])]

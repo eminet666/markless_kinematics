@@ -22,7 +22,7 @@ SMOOTHING = {"Léger (6 Hz)": 6.0, "Moyen (4 Hz)": 4.0, "Fort (3 Hz)": 3.0}
 
 
 def build_config(video, preset, *, persons=None, height=1.65, side="front",
-                 ik=True, augmentation=False, smoothing="Léger (6 Hz)", time_range=(), device="auto"):
+                 ik=True, augmentation=False, smoothing="Léger (6 Hz)", time_range=(), device="auto", level_camera=True):
     """Retourne la configuration COMPLÈTE transmise à Sports2D."""
     from Sports2D.Sports2D import DEFAULT_CONFIG  # import tardif (lent)
 
@@ -36,6 +36,8 @@ def build_config(video, preset, *, persons=None, height=1.65, side="front",
         # Une valeur par personne : le défaut ne traite pas la 3e en 3D
         visible_side=[side] * 20,
         time_range=[float(t) for t in time_range], save_img=False)
+    # "auto" déduit l'horizon des appuis d'une seule personne : instable si elle bouge peu ou en profondeur
+    cfg["px_to_meters_conversion"]["floor_angle"] = 0.0 if level_camera else "auto"
     cfg["pose"].update(settings, blur_faces=False, device=device)
     cfg["kinematics"].update(do_ik=ik, do_augmentation=augmentation, feet_on_floor=False,
                              parallel_workers_kinematics=False)  # erreurs lisibles par personne

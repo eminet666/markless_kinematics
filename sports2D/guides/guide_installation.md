@@ -154,7 +154,7 @@ Installation complémentaire, dans le venv : `python -m pip install rosbags` (le
 | **1. Vidéos** | Ajouter une vidéo, extraire un `.bag` (RVB et profondeur), couper (`I` début, `O` fin). |
 | **2. Analyse** | Choisir préréglage, nombre de personnes et lissage, puis lancer. Cliquer sur chaque personne, puis la nommer (facultatif). |
 | **3. Résultats** | Lire les verdicts, comparer les analyses, corriger les noms, vider les archives. |
-| **4. Export** | `.blend`, `.fbx` (Unity, Unreal), `.glb`, avec mannequin, un fichier par personne en option. |
+| **4. Export** | `.blend`, `.fbx` (Unity, Unreal), `.glb`, avec mannequin, un fichier par personne en option. Placement : position réelle, départ en 0,0 ou sur place ; « Poser au sol » ; T-pose en image 0 en option. |
 
 Dossiers : `data/` (vidéos), `results/<vidéo>_Sports2D/`, `exports/<vidéo>_Sports2D/`. Les anciennes versions vont dans `_archives/`.
 

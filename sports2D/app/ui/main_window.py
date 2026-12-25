@@ -35,12 +35,14 @@ class App:
         self.device, self.smoothing = tk.StringVar(value="auto"), tk.StringVar(value=next(iter(config.SMOOTHING)))
         self.start, self.end = tk.StringVar(), tk.StringVar()
         self.ik, self.augment = tk.BooleanVar(value=True), tk.BooleanVar(value=False)
+        self.level = tk.BooleanVar(value=True)
         self.build()
         self.session = config.DATA / "interface.json"
         self.memory = {"preset": self.preset, "persons": self.persons, "height": self.height,
                        "side": self.side, "device": self.device, "ik": self.ik,
-                       "augment": self.augment, "smoothing": self.smoothing, "video": self.video,
+                       "augment": self.augment, "level": self.level, "smoothing": self.smoothing, "video": self.video,
                        "separate": self.export.separate, "mannequin": self.export.mannequin,
+                       "placement": self.export.placement, "tpose": self.export.tpose, "ground": self.export.ground,
                        **self.export.formats}
         session.load(self.session, self.memory)
         if self.preset.get() not in config.PRESETS:
@@ -119,7 +121,8 @@ class App:
                 extra = {"values": values, "state": "readonly"} if values else {}
                 widget(parent, textvariable=var, width=width, **extra).grid(row=i, column=1, sticky="w", padx=(10, 0))
         for j, (text, var) in enumerate([("Squelette 3D (requis pour Blender)", self.ik),
-                                         ("Augmentation des marqueurs", self.augment)], len(expert_fields)):
+                                         ("Augmentation des marqueurs", self.augment),
+                                         ("Caméra de niveau (horizon à 0°)", self.level)], len(expert_fields)):
             tk.Checkbutton(expert, text=text, variable=var, bg=th.CARD, font=th.FONT,
                            activebackground=th.CARD).grid(row=j, column=0, columnspan=2, sticky="w")
 
@@ -226,7 +229,7 @@ class App:
                 height=self.height.get().replace(",", "."), side=SIDES[self.side.get()],
                 ik=self.ik.get(), augmentation=self.augment.get(), smoothing=self.smoothing.get(),
                 time_range=[v.replace(",", ".") for v in (start, end) if v],
-                device=self.device.get())
+                device=self.device.get(), level_camera=self.level.get())
             old = summary.archive(config.output_dir(cfg["base"]["video_input"][0]))
             path = config.write_config(cfg)
         except (ValueError, ImportError, OSError) as error:

@@ -2,7 +2,7 @@ import json
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from app.core import config, export, names
+from app.core import config, export, names, placement
 from app.ui import theme as th
 from app.ui.results_tab import open_path, result_folders
 
@@ -28,6 +28,17 @@ class ExportTab(tk.Frame):
             for text, var in items:
                 tk.Checkbutton(card, text=text, variable=var, bg=th.CARD, font=th.FONT,
                                activebackground=th.CARD).pack(anchor="w")
+        self.placement, self.tpose = tk.StringVar(value="reelle"), tk.BooleanVar(value=False)
+        card = th.card(body, side="left", fill="y", padx=(0, 12))
+        th.label(card, "Placement").pack(anchor="w")
+        for key, text in placement.MODES.items():
+            tk.Radiobutton(card, text=text, value=key, variable=self.placement, bg=th.CARD,
+                           font=th.FONT, activebackground=th.CARD).pack(anchor="w")
+        self.ground = tk.BooleanVar(value=True)
+        tk.Checkbutton(card, text="Poser au sol", variable=self.ground, bg=th.CARD,
+                       font=th.FONT, activebackground=th.CARD).pack(anchor="w", pady=(6, 0))
+        tk.Checkbutton(card, text="Garder la T-pose (image 0)", variable=self.tpose, bg=th.CARD,
+                       font=th.FONT, activebackground=th.CARD).pack(anchor="w", pady=(6, 0))
         self.memory = config.DATA / "blender.txt"
         saved = self.memory.read_text(encoding="utf-8") if self.memory.is_file() else export.find_blender()
         self.blender = tk.StringVar(value=saved)
@@ -58,7 +69,9 @@ class ExportTab(tk.Frame):
             return
         folder = config.RESULTS / self.app.folder.get()
         try:
-            job = export.build_job(folder, names.read(folder), formats, self.separate.get(), self.mannequin.get())
+            mode = self.placement.get()
+            job = export.build_job(folder, names.read(folder), formats, self.separate.get(), self.mannequin.get(),
+                                   mode if mode in placement.MODES else "reelle", self.tpose.get(), self.ground.get())
             path = export.EXPORTS / "job.json"
             path.write_text(json.dumps(job), encoding="utf-8")
             self.memory.write_text(self.blender.get(), encoding="utf-8")
