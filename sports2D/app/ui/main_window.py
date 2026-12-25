@@ -32,9 +32,9 @@ class App:
         self.preset.trace_add("write", lambda *_: self.apply_preset())
         self.persons = tk.StringVar(value=str(config.PRESETS[self.preset.get()][0]))
         self.height, self.side = tk.StringVar(value="1.65"), tk.StringVar(value="Face")
-        self.device, self.smoothing = tk.StringVar(value="auto"), tk.StringVar(value=next(iter(config.SMOOTHING)))
+        self.device, self.smoothing = tk.StringVar(value="auto"), tk.StringVar(value=list(config.SMOOTHING)[-1])  # adaptatif
         self.start, self.end = tk.StringVar(), tk.StringVar()
-        self.ik, self.augment = tk.BooleanVar(value=True), tk.BooleanVar(value=False)
+        self.ik, self.augment = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
         self.level = tk.BooleanVar(value=True)
         self.build()
         self.session = config.DATA / "interface.json"

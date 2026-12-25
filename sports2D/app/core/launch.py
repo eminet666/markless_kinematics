@@ -68,10 +68,31 @@ def patch_selection(argv):
     process.select_persons_on_vid = select
 
 
+def patch_filter(argv):
+    """Active le lissage adaptatif, absent de Pose2Sim, si les réglages le demandent."""
+    from app.core import config
+
+    text = Path(argv[argv.index("--config") + 1]).read_text(encoding="utf-8")
+    if config.ADAPTIVE_MARK not in text:
+        return
+    settings = tomllib.loads(text)
+    import cv2
+    from Pose2Sim import filtering
+
+    from app.core import adaptive
+
+    capture = cv2.VideoCapture(settings["base"]["video_input"][0])
+    height = capture.get(cv2.CAP_PROP_FRAME_HEIGHT) or 1080
+    capture.release()
+    filtering.butterworth_filter_1d = adaptive.wrap(filtering.butterworth_filter_1d, height)
+    print("Lissage adaptatif actif")
+
+
 if __name__ == "__main__":
     # Remplace app/core par la racine du projet dans les chemins d'import
     sys.path[0] = str(Path(__file__).resolve().parents[2])
     if "--config" in sys.argv:
         patch_selection(sys.argv)
+        patch_filter(sys.argv)
     Button.__init__ = _styled
     runpy.run_module("Sports2D.Sports2D", run_name="__main__")

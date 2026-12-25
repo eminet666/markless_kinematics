@@ -6,7 +6,7 @@ from tkinter import messagebox, ttk
 from app.core import config, export, names, review, summary
 from app.ui import theme as th
 
-COLUMNS = ["Personne", "Verdict", "Suivi", "Médiane", "95 % sous", "Max", "> 6 cm"]
+COLUMNS = summary.HEADER
 
 
 def open_path(path):
@@ -37,7 +37,7 @@ class ResultsTab(tk.Frame):
         self.table = ttk.Treeview(self, columns=COLUMNS, show="headings", height=3)
         for name in COLUMNS:
             self.table.heading(name, text=name)
-            self.table.column(name, width=110, anchor="center")
+            self.table.column(name, width=95, anchor="center")
         self.table.pack(fill="x", pady=8)
         self.names = tk.Frame(self, bg=th.BG)
         self.names.pack(fill="x")
@@ -66,7 +66,8 @@ class ResultsTab(tk.Frame):
             for p in people:
                 self.table.insert("", "end", values=(
                     p["name"], summary.verdict(p), f"{p['tracked']:.0f} %", summary.cm(p["median"]),
-                    summary.cm(p["p95"]), summary.cm(p["max"]), summary.percent(p["share_bad"])))
+                    summary.cm(p["p95"]), summary.cm(p["max"]), summary.percent(p["share_bad"]),
+                    summary.shake(p["shake_mm"]), summary.shake(p["shake_deg"])))
             self.show(summary.write_summary(self.path(), people) if people else "Aucune personne trouvée.")
         except (OSError, ValueError, KeyError) as error:
             self.show(f"Lecture impossible : {error}")

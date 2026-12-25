@@ -3,7 +3,7 @@ import tomllib
 from datetime import datetime
 from pathlib import Path
 
-from app.core import review
+from app.core import config, review
 
 ARCHIVES = "_archives"
 
@@ -36,24 +36,31 @@ def percent(value):
     return "—" if value is None else f"{100 * value:.0f} %"
 
 
+def shake(value):
+    return "—" if value is None else f"{value:.2f}"
+
+
 def settings_label(folder):
     path = Path(folder) / "reglages.toml"
     if not path.is_file():
         return "réglages inconnus"
-    cfg = tomllib.loads(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    cfg = tomllib.loads(text)
     pose, kin = cfg["pose"], cfg["kinematics"]
     augmented = ", augmentation" if kin["do_augmentation"] else ""
     cut = cfg["post-processing"]["butterworth"]["cut_off_frequency"]
-    return f"{pose['mode']}, détection 1/{pose['det_frequency']}, lissage {cut:g} Hz{augmented}"
+    smoothing = "adaptatif" if config.ADAPTIVE_MARK in text else f"{cut:g} Hz"
+    return f"{pose['mode']}, détection 1/{pose['det_frequency']}, lissage {smoothing}{augmented}"
 
 
-HEADER = ["Personne", "Verdict", "Suivi", "Médiane", "95 % sous", "Max", "> 6 cm"]
+HEADER = ["Personne", "Verdict", "Suivi", "Médiane", "95 % sous", "Max", "> 6 cm", "Vibr. mm", "Vibr. °"]
 
 
 def table(people):
     """Tableau Markdown aux colonnes alignées, lisible aussi en texte brut."""
     rows = [HEADER] + [[p["name"].removeprefix("Personne "), verdict(p), f"{p['tracked']:.0f} %", cm(p["median"]),
-                        cm(p["p95"]), cm(p["max"]), percent(p["share_bad"])] for p in people]
+                        cm(p["p95"]), cm(p["max"]), percent(p["share_bad"]),
+                        shake(p["shake_mm"]), shake(p["shake_deg"])] for p in people]
     widths = [max(len(row[i]) for row in rows) for i in range(len(HEADER))]
     lines = ["| " + " | ".join(c.ljust(w) for c, w in zip(row, widths)) + " |" for row in rows]
     lines.insert(1, "|" + "|".join("-" * (w + 2) for w in widths) + "|")

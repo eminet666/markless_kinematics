@@ -193,6 +193,73 @@ def place(armatures, job, end):
         retime(armature, person["offset"], job["tpose"], end)
 
 
+def read_rotations(armature):
+    """Rotations de l'image 1 (T-pose écrite par Pose2Sim), avant tout recalage."""
+    bpy.context.scene.frame_set(1)
+    return {b.name: b.matrix_basis.to_3x3().to_4x4() for b in armature.pose.bones}
+
+
+def unity_rig(armature, tpose, frames):
+    """Fait de la T-pose, tournée vers l'avant, la pose de repos. Le mouvement ne change pas.
+
+    Unity (Humanoid) lit la pose de repos, qui a les bras le long du corps dans le .bvh.
+    """
+    scene, pose, root = bpy.context.scene, armature.pose.bones, root_bone(armature).name
+    motion = []  # matrices des os (repère de l'armature) à chaque image
+    for frame in frames:
+        scene.frame_set(frame)
+        motion.append({b.name: b.matrix.copy() for b in pose})
+    action = armature.animation_data.action
+    armature.animation_data.action = None
+    for bone in pose:
+        bone.matrix_basis = tpose[bone.name]
+    bpy.context.view_layer.update()
+    angle = heading(armature)  # 0 : hanche gauche vers +X, personnage face à -Y
+    if angle is not None:
+        head = pose[root].head.copy()
+        matrix = Matrix.Rotation(-angle, 4, "Z") @ Matrix.Translation(-head) @ pose[root].matrix
+        pose[root].matrix = Matrix.Translation((0, 0, head.z)) @ matrix
+        bpy.context.view_layer.update()
+    pose[root].location += pose[root].bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, SOLE - lowest_foot(armature)))
+    bpy.context.view_layer.update()
+    bpy.context.view_layer.objects.active = armature
+    bpy.ops.object.mode_set(mode="POSE")
+    bpy.ops.pose.armature_apply(selected=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.data.actions.remove(action)
+    armature.animation_data.action = bpy.data.actions.new(armature.name)
+    bones, previous = armature.data.bones, {}
+    for frame, matrices in zip(frames, motion):
+        for bone in pose:  # parents avant enfants
+            rest, parent = bones[bone.name].matrix_local, bones[bone.name].parent
+            local = matrices[bone.name]
+            if parent:
+                rest = parent.matrix_local.inverted() @ rest
+                local = matrices[parent.name].inverted() @ local
+            basis = rest.inverted() @ local
+            bone.rotation_mode = "QUATERNION"
+            rotation = basis.to_quaternion()
+            if bone.name in previous:
+                rotation.make_compatible(previous[bone.name])
+            bone.rotation_quaternion = previous[bone.name] = rotation
+            bone.keyframe_insert("rotation_quaternion", frame=frame)
+            if not parent:
+                bone.location = basis.to_translation()
+                bone.keyframe_insert("location", frame=frame)
+
+
+def export_unity(armatures, people, rotations, base, mannequin):
+    """Un .fbx par personne : Unity crée un seul avatar Humanoid par fichier."""
+    scene = bpy.context.scene
+    frames = range(scene.frame_start, scene.frame_end + 1)
+    for armature, (name, objects), tpose in zip(armatures, people, rotations):
+        for body in objects[1:]:
+            bpy.data.objects.remove(body)
+        unity_rig(armature, tpose, frames)
+        objects = [armature] + ([add_mannequin(armature)] if mannequin else [])
+        export(objects, f"{base}_{name}", ["fbx_unity"])
+
+
 def export(objects, base, formats):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
@@ -209,7 +276,7 @@ def export(objects, base, formats):
 def main(job):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene, people, last = bpy.context.scene, [], 1
-    armatures = []
+    armatures, rotations = [], []
     for number, person in enumerate(job["people"]):
         bpy.ops.import_anim.bvh(filepath=person["bvh"], update_scene_fps=True, update_scene_duration=True)
         armature = bpy.context.object
@@ -219,6 +286,7 @@ def main(job):
             raise ValueError(f"{person['bvh']} ne contient aucune image de mouvement")
         last = max(last, person["offset"] + frames)
         armatures.append(armature)
+        rotations.append(read_rotations(armature))
         objects = [armature] + ([add_mannequin(armature)] if job["mannequin"] else [])
         people.append((armature.name, objects))
         print(f"{100 * (number + 1) // (2 * len(job['people']))}%|", flush=True)
@@ -234,7 +302,7 @@ def main(job):
     groups = [(f"{base}_{name}", objs) for name, objs in people] if job["separate"] else [
         (str(base), [o for _, objs in people for o in objs])]
     for path, objects in groups:
-        export(objects, path, job["formats"])
+        export(objects, path, [f for f in job["formats"] if f != "fbx_unity"])
         if "blend" in job["formats"]:
             # Les autres personnes sont retirées le temps d'enregistrer ce fichier
             others = [(o, c) for o in scene.objects if o not in objects for c in o.users_collection]
@@ -243,6 +311,8 @@ def main(job):
             bpy.ops.wm.save_as_mainfile(filepath=f"{path}.blend", copy=True)
             for obj, collection in others:
                 collection.objects.link(obj)
+    if "fbx_unity" in job["formats"]:  # en dernier : la pose de repos est modifiée
+        export_unity(armatures, people, rotations, base, job["mannequin"])
     print("100%|")
     print(f"Exports créés dans {job['out']}")
 

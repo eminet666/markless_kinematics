@@ -18,7 +18,7 @@ PRESETS = {
 
 
 # Fréquence de coupure (Hz) du filtre de Butterworth : plus basse = plus lisse
-SMOOTHING = {"Léger (6 Hz)": 6.0, "Moyen (4 Hz)": 4.0, "Fort (3 Hz)": 3.0}
+SMOOTHING = {"Léger (6 Hz)": 6.0, "Moyen (4 Hz)": 4.0, "Fort (3 Hz)": 3.0, "Adaptatif (2 à 6 Hz)": 6.0}
 
 
 def build_config(video, preset, *, persons=None, height=1.65, side="front",
@@ -43,11 +43,17 @@ def build_config(video, preset, *, persons=None, height=1.65, side="front",
                              parallel_workers_kinematics=False)  # erreurs lisibles par personne
     cfg["post-processing"].update(show_graphs=False, save_graphs=True, interp_gap_smaller_than=10)
     cfg["post-processing"]["butterworth"]["cut_off_frequency"] = SMOOTHING[smoothing]
+    if smoothing.startswith("Adaptatif"):  # lu par app/core/launch.py
+        cfg["post-processing"]["butterworth"]["adaptive"] = True
     return cfg
 
 
 def output_dir(video):
     return RESULTS / f"{Path(video).stem}_Sports2D"
+
+
+# Commentaire TOML : Sports2D plante sur toute clé qu'il ne connaît pas
+ADAPTIVE_MARK = "# lissage = adaptatif"
 
 
 def write_config(cfg):
@@ -56,5 +62,7 @@ def write_config(cfg):
     folder = output_dir(cfg["base"]["video_input"][0])
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "reglages.toml"
-    path.write_text(rtoml.dumps(cfg), encoding="utf-8")
+    adaptive = cfg["post-processing"]["butterworth"].pop("adaptive", False)
+    mark = f"\n{ADAPTIVE_MARK}\n" if adaptive else ""
+    path.write_text(rtoml.dumps(cfg) + mark, encoding="utf-8")
     return path

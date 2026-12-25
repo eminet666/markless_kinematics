@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from statistics import median
 
-from app.core import names
+from app.core import names, vibration
 
 FROZEN_PX = 0.05      # mouvement maximal (px) d'une image « figée »
 FROZEN_FRAMES = 5     # durée minimale d'une perte
@@ -90,7 +90,13 @@ def analyse_folder(folder):
         person["name"] = names.read(folder).get(trc.stem[-2:]) or "Personne " + trc.stem[-2:]
         # L’IK porte sur le TRC en mètres, qui peut être plus court que celui en pixels
         metres = folder / trc.name.replace("_px_", "_m_")
-        person["ik_times"] = read_trc(metres)[0] if metres.is_file() else person["times"]
+        ik_times, _, rows = read_trc(metres) if metres.is_file() else (person["times"], [], [])
+        person["ik_times"] = ik_times
+        # Avec augmentation, les angles exportés sont ceux du fichier _LSTM
+        mots = [folder / sub / f"{metres.stem}{suffix}_ik.mot"
+                for suffix in ("_LSTM", "") for sub in ("", "kinematics")]
+        mot = next((m for m in mots if m.is_file()), None)
+        person["shake_mm"], person["shake_deg"] = vibration.measure(rows, mot)
         people.append(person)
     blocks = read_ik_errors(folder / "opensim_logs.txt"
                             if (folder / "opensim_logs.txt").is_file()
