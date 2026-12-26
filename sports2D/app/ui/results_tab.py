@@ -28,7 +28,8 @@ class ResultsTab(tk.Frame):
         self.combo.pack(side="left")
         self.actions = []
         for text, command in [("Vidéo annotée", self.open_video), ("Dossier", lambda: open_path(self.path())),
-                              ("Comparer", self.compare), ("Copier le rapport", self.copy)]:
+                              ("Comparer", self.compare), ("Copier le rapport", self.copy),
+                              ("Corriger le suivi", self.correct)]:
             b = th.button(bar, text, command, kind="result")
             b.pack(side="left", padx=(8, 0))
             self.actions.append(b)
@@ -86,6 +87,14 @@ class ResultsTab(tk.Frame):
 
     def open_video(self):
         open_path(self.path() / f"{self.app.folder.get()}.mp4")
+
+    def correct(self):
+        from app.ui.identity_window import IdentityWindow  # import tardif (cv2)
+
+        try:
+            IdentityWindow(self, self.path(), self.app.update_state)
+        except (OSError, ValueError, KeyError, IndexError) as error:
+            messagebox.showerror("Correction impossible", str(error))
 
     def compare(self):
         try:

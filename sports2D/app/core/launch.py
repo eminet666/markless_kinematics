@@ -88,11 +88,32 @@ def patch_filter(argv):
     print("Lissage adaptatif actif")
 
 
+def record_kinematics():
+    """Enregistre les réglages exacts de la cinématique, pour la rejouer après une correction."""
+    import json
+
+    def recording(function):
+        def wrapped(config_dict):
+            target = Path(config_dict["project"]["project_dir"]) / "cinematique.json"
+            target.write_text(json.dumps(config_dict, default=float), encoding="utf-8")
+            return function(config_dict)
+
+        return wrapped
+
+    try:
+        from Pose2Sim import kinematics, markerAugmentation
+    except ImportError:  # sans OpenSim, pas de cinématique à rejouer
+        return
+    markerAugmentation.augment_markers_all = recording(markerAugmentation.augment_markers_all)
+    kinematics.kinematics_all = recording(kinematics.kinematics_all)
+
+
 if __name__ == "__main__":
     # Remplace app/core par la racine du projet dans les chemins d'import
     sys.path[0] = str(Path(__file__).resolve().parents[2])
     if "--config" in sys.argv:
         patch_selection(sys.argv)
         patch_filter(sys.argv)
+        record_kinematics()
     Button.__init__ = _styled
     runpy.run_module("Sports2D.Sports2D", run_name="__main__")
