@@ -2,6 +2,8 @@
 from pathlib import Path
 
 MODES = {"reelle": "Position réelle", "origine": "Départ en 0,0", "place": "Sur place"}
+FEET = ("calcn_r", "calcn_l", "toes_r", "toes_l")
+SOLE = 0.015  # hauteur des articulations du pied au-dessus de la semelle (m)
 
 
 def start_time(bvh):
@@ -74,3 +76,10 @@ def shifts(tracks, mode, separate=False):
         ax, ay = (0.0, 0.0) if separate else (track[0][0] - x0, track[0][1] - y0)
         found.append([(ax - p[0], ay - p[1]) for p in track])
     return found
+
+
+def offsets(tracks, feet, mode, separate, ground, fps):
+    """Règle commune à Blender et aux exports de données : (décalages au sol, décalages verticaux)."""
+    radius = round(0.6 * (fps or 30))  # les sauts de moins de 1,2 s sont conservés
+    lifts = [ground_lifts(h, radius, SOLE) if ground else [0.0] * len(h) for h in feet]
+    return shifts(tracks, mode, separate), lifts

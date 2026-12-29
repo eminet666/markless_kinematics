@@ -154,8 +154,16 @@ Installation complémentaire, dans le venv : `python -m pip install rosbags` (le
 | **1. Vidéos** | Ajouter une vidéo, extraire un `.bag` (RVB et profondeur), couper (`I` début, `O` fin). |
 | **2. Analyse** | Choisir préréglage, nombre de personnes et lissage, puis lancer. Cliquer sur chaque personne, puis la nommer (facultatif). |
 | **3. Résultats** | Lire les verdicts, comparer les analyses, corriger les noms, vider les archives. |
-| **4. Export** | `.blend`, `.fbx` (Unity, Unreal), `.glb`, avec mannequin, un fichier par personne en option. Placement : position réelle, départ en 0,0 ou sur place ; « Poser au sol » ; T-pose en image 0 en option. |
+| **4. Export** | `.blend`, `.fbx` (Unity, Unreal), `.glb` (avec une page A-Frame `.html` à ouvrir par double-clic), `.csv` et `.json` (mètres, Y vers le haut, sans Blender), avec mannequin, un fichier par personne en option. Placement : position réelle, départ en 0,0 ou sur place ; « Poser au sol » ; T-pose en image 0 en option. |
 
 Dossiers : `data/` (vidéos), `results/<vidéo>_Sports2D/`, `exports/<vidéo>_Sports2D/`. Les anciennes versions vont dans `_archives/`.
+
+**Personnage Mixamo** (facultatif) : dans **4. Export**, choisir un `.fbx` « With Skin » en T-pose. Il remplace le mannequin (sauf `.fbx` Unity, où Unity fait le transfert). Alléger un fichier lourd : `python tools/alleger_fbx.py modele.fbx --texture 1024`.
+
+**La personne tourne** (profil, dos) : cocher la case dans **2. Analyse**. Elle active le squelette 3D et l'augmentation, et estime la profondeur. Expérimental ; inutile si tout le monde reste de face.
+
+**Écarter les bras** (**4. Export**) : ramène devant le torse les avant-bras et les mains qui le traversent ou passent derrière (ne pas l'utiliser pour des mains dans le dos). Commencer par « Léger » ; « Fort » pour un personnage épais. Les fichiers `.csv` et `.json` gardent le mouvement mesuré.
+
+**Profondeur d'un `.bag`** : extraire le `.bag` (onglet 1), puis analyser le `_rgb.mp4` avec la case « Utiliser la profondeur » (sans effet sur une autre vidéo). Elle corrige les épaules, coudes et poignets. Ne pas découper la vidéo après extraction.
 
 **Bonnes pratiques** : caméra fixe un peu en hauteur, corps entiers, bonne lumière, accord des personnes filmées, noms de fichiers sans accents. La taille saisie est celle de la personne au plus petit numéro à l'écran. La première image d'un `.bvh` est une pose de référence.

@@ -35,14 +35,17 @@ class App:
         self.device, self.smoothing = tk.StringVar(value="auto"), tk.StringVar(value=list(config.SMOOTHING)[-1])  # adaptatif
         self.start, self.end = tk.StringVar(), tk.StringVar()
         self.ik, self.augment = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
-        self.level = tk.BooleanVar(value=True)
+        self.level, self.turning = tk.BooleanVar(value=True), tk.BooleanVar(value=False)
+        self.use_depth = tk.BooleanVar(value=True)
         self.build()
         self.session = config.DATA / "interface.json"
         self.memory = {"preset": self.preset, "persons": self.persons, "height": self.height,
                        "side": self.side, "device": self.device, "ik": self.ik,
-                       "augment": self.augment, "level": self.level, "smoothing": self.smoothing, "video": self.video,
+                       "augment": self.augment, "level": self.level, "turning": self.turning, "use_depth": self.use_depth,
+                       "smoothing": self.smoothing, "video": self.video,
                        "separate": self.export.separate, "mannequin": self.export.mannequin,
-                       "placement": self.export.placement, "tpose": self.export.tpose, "ground": self.export.ground,
+                       "placement": self.export.placement, "arms": self.export.arms,
+                       "tpose": self.export.tpose, "ground": self.export.ground,
                        **self.export.formats}
         session.load(self.session, self.memory)
         if self.preset.get() not in config.PRESETS:
@@ -131,6 +134,10 @@ class App:
             expert.pack_forget() if shown else expert.pack(side="left", fill="y")
             more.config(text="Réglages experts ▸" if shown else "Réglages experts ◂")
 
+        tk.Checkbutton(card, text="La personne tourne (profil, dos) · expérimental", variable=self.turning,
+                       bg=th.CARD, font=th.FONT, activebackground=th.CARD).pack(anchor="w", pady=(8, 0))
+        tk.Checkbutton(card, text="Utiliser la profondeur du .bag (bras)", variable=self.use_depth,
+                       bg=th.CARD, font=th.FONT, activebackground=th.CARD).pack(anchor="w")
         more = th.button(card, "Réglages experts ▸", toggle, kind="neutral")
         more.pack(anchor="w", pady=10)
         actions = tk.Frame(card, bg=th.CARD)
@@ -229,7 +236,8 @@ class App:
                 height=self.height.get().replace(",", "."), side=SIDES[self.side.get()],
                 ik=self.ik.get(), augmentation=self.augment.get(), smoothing=self.smoothing.get(),
                 time_range=[v.replace(",", ".") for v in (start, end) if v],
-                device=self.device.get(), level_camera=self.level.get())
+                device=self.device.get(), level_camera=self.level.get(),
+                turning=self.turning.get(), use_depth=self.use_depth.get())
             old = summary.archive(config.output_dir(cfg["base"]["video_input"][0]))
             path = config.write_config(cfg)
         except (ValueError, ImportError, OSError) as error:

@@ -1,13 +1,15 @@
 import json
 import tkinter as tk
+from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from app.core import config, export, names, placement
+from app.core import arms, config, data_export, export, names, placement
 from app.ui import theme as th
 from app.ui.results_tab import open_path, result_folders
 
 FORMATS = {"blend": "Blender (.blend)", "fbx_unity": "Unity (.fbx)",
-           "fbx_unreal": "Unreal (.fbx)", "glb": "Web, A-Frame (.glb)"}
+           "fbx_unreal": "Unreal (.fbx)", "glb": "Web, A-Frame (.glb + .html)",
+           "csv": "Données (.csv)", "json": "Données (.json)"}
 
 
 class ExportTab(tk.Frame):
@@ -28,6 +30,9 @@ class ExportTab(tk.Frame):
             for text, var in items:
                 tk.Checkbutton(card, text=text, variable=var, bg=th.CARD, font=th.FONT,
                                activebackground=th.CARD).pack(anchor="w")
+        self.arms = tk.StringVar(value="Non")
+        th.label(card, "Écarter les bras").pack(anchor="w", pady=(6, 0))  # dans la carte « Options »
+        ttk.Combobox(card, textvariable=self.arms, values=list(arms.LEVELS), state="readonly", width=10).pack(anchor="w")
         self.placement, self.tpose = tk.StringVar(value="reelle"), tk.BooleanVar(value=False)
         card = th.card(body, side="left", fill="y", padx=(0, 12))
         th.label(card, "Placement").pack(anchor="w")
@@ -39,6 +44,15 @@ class ExportTab(tk.Frame):
                        font=th.FONT, activebackground=th.CARD).pack(anchor="w", pady=(6, 0))
         tk.Checkbutton(card, text="Garder la T-pose (image 0)", variable=self.tpose, bg=th.CARD,
                        font=th.FONT, activebackground=th.CARD).pack(anchor="w", pady=(6, 0))
+        self.character_memory = config.DATA / "personnage.txt"
+        kept = self.character_memory.read_text(encoding="utf-8") if self.character_memory.is_file() else ""
+        self.character = tk.StringVar(value=kept)
+        line = tk.Frame(self, bg=th.BG)
+        line.pack(fill="x", pady=(0, 6))
+        th.label(line, "Personnage Mixamo (.fbx)").pack(side="left")
+        ttk.Entry(line, textvariable=self.character, width=52).pack(side="left", padx=8)
+        th.button(line, "…", self.browse_character, kind="neutral").pack(side="left")
+        th.button(line, "Aucun", lambda: self.character.set(""), kind="neutral").pack(side="left", padx=8)
         self.memory = config.DATA / "blender.txt"
         saved = self.memory.read_text(encoding="utf-8") if self.memory.is_file() else export.find_blender()
         self.blender = tk.StringVar(value=saved)
@@ -62,24 +76,47 @@ class ExportTab(tk.Frame):
         if path:
             self.blender.set(path)
 
+    def browse_character(self):
+        path = filedialog.askopenfilename(filetypes=[("Personnage FBX", "*.fbx")])
+        if path:
+            self.character.set(path)
+
     def run(self):
         formats = [k for k, v in self.formats.items() if v.get()]
-        if not formats or not self.blender.get():
-            messagebox.showinfo("Export", "Choisissez un format et blender.exe.")
+        scenes = [f for f in formats if f not in data_export.FORMATS]  # formats produits par Blender
+        if not formats or (scenes and not self.blender.get()):
+            messagebox.showinfo("Export", "Choisissez un format (et blender.exe pour les formats 3D).")
             return
         folder = config.RESULTS / self.app.folder.get()
         try:
             mode = self.placement.get()
             job = export.build_job(folder, names.read(folder), formats, self.separate.get(), self.mannequin.get(),
                                    mode if mode in placement.MODES else "reelle", self.tpose.get(), self.ground.get())
+            character = self.character.get().strip()
+            if character and not Path(character).is_file():
+                raise ValueError(f"personnage introuvable : {character}")
+            job["character"], job["arms"] = character, self.arms.get()
+            self.character_memory.write_text(character, encoding="utf-8")
+            written, warnings = [], []
+            if len(scenes) < len(formats):
+                written, warnings = data_export.write(job, folder)
             path = export.EXPORTS / "job.json"
             path.write_text(json.dumps(job), encoding="utf-8")
             self.memory.write_text(self.blender.get(), encoding="utf-8")
         except (OSError, ValueError) as error:
             messagebox.showerror("Export impossible", str(error))
             return
-        self.app.launch(["--background", "--factory-startup", "--python-exit-code", "1",
-                         "--python", str(export.SCRIPT), "--", str(path)], program=self.blender.get())
+        if scenes:
+            self.app.launch(["--background", "--factory-startup", "--python-exit-code", "1",
+                             "--python", str(export.SCRIPT), "--", str(path)], program=self.blender.get())
+        else:
+            self.app.log.delete("1.0", "end")
+            self.app.progress["value"] = 100
+        for warning in warnings:
+            self.app.write(f"Attention : {warning}\n")
+        if written:
+            self.app.write(f"{len(written)} fichier(s) de données créés dans {job['out']}\n")
+        self.app.update_state()
 
     def update_state(self, busy):
         self.combo.config(values=result_folders())

@@ -55,6 +55,7 @@ def synchronise(people, folder):
     for person, time in zip(people, times):
         if time is None:
             warnings.append(f"{person['name']} : temps de départ introuvable, non synchronisé")
+        person["clip_start"] = clip_start
         person["offset"] = 0 if time is None else placement.frame_offset(time, clip_start, fps or 30)
     return fps, warnings
 
@@ -65,6 +66,12 @@ def build_job(folder, person_names, formats, separate, mannequin, mode="reelle",
               for i, p in sorted(find_bvh(folder).items(), key=lambda item: int(item[0]))]
     if not people:
         raise ValueError("aucun .bvh : lancez l’analyse avec « Squelette 3D » coché")
+    used = set()
+    for person in people:  # deux noms identiques écraseraient leurs fichiers
+        base, number = person["name"], 2
+        while person["name"].lower() in used:
+            person["name"], number = f"{base}_{number}", number + 1
+        used.add(person["name"].lower())
     fps, warnings = synchronise(people, folder)
     out = EXPORTS / folder.name
     summary.archive(out)  # l'ancien export part dans exports/_archives

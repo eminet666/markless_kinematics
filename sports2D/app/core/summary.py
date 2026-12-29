@@ -50,7 +50,12 @@ def settings_label(folder):
     augmented = ", augmentation" if kin["do_augmentation"] else ""
     cut = cfg["post-processing"]["butterworth"]["cut_off_frequency"]
     smoothing = "adaptatif" if config.ADAPTIVE_MARK in text else f"{cut:g} Hz"
-    return f"{pose['mode']}, détection 1/{pose['det_frequency']}, lissage {smoothing}{augmented}"
+    measured = ""
+    if config.DEPTH_MARK in text:  # le fichier n'existe que si la mesure a réellement été appliquée
+        report = path.with_name("profondeur.txt")
+        measured = (f", profondeur {' / '.join(report.read_text(encoding='utf-8').splitlines())}"
+                    if report.is_file() else ", profondeur NON utilisée")
+    return f"{pose['mode']}, détection 1/{pose['det_frequency']}, lissage {smoothing}{augmented}{measured}"
 
 
 HEADER = ["Personne", "Verdict", "Suivi", "Médiane", "95 % sous", "Max", "> 6 cm", "Vibr. mm", "Vibr. °"]

@@ -9,12 +9,12 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # racine du projet
 
-from app.core import placement  # noqa: E402
+from app.blender import retarget, spread  # noqa: E402
+from app.core import aframe, arms, placement  # noqa: E402
 
 FBX = dict(use_selection=True, object_types={"ARMATURE", "MESH"}, add_leaf_bones=False, bake_anim=True,
            bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False, axis_forward="-Z", axis_up="Y")
-FEET = ("calcn_r", "calcn_l", "toes_r", "toes_l")
-SOLE = 0.015  # hauteur des articulations du pied au-dessus de la semelle (m)
+FEET, SOLE = placement.FEET, placement.SOLE
 
 
 def capsule(start, end, r0, r1, lateral, width, sides=12):
@@ -179,14 +179,13 @@ def retime(armature, offset, tpose, end):
 
 def place(armatures, job, end):
     tracks, feet = zip(*[read_tracks(a) for a in armatures])
-    deltas = placement.shifts(tracks, job["placement"], job["separate"])
-    radius = round(0.6 * (job["fps"] or 30))  # les sauts de moins de 1,2 s sont conservés
-    for armature, track, heights, delta, person in zip(armatures, tracks, feet, deltas, job["people"]):
-        lifts, rest_lift = [0.0] * len(track), 0.0
+    deltas, all_lifts = placement.offsets(tracks, feet, job["placement"], job["separate"],
+                                          job["ground"], job["fps"])
+    for armature, track, delta, lifts, person in zip(armatures, tracks, deltas, all_lifts, job["people"]):
+        rest_lift = 0.0
         if job["tpose"]:
             turn_rest_pose(armature)
         if job["ground"]:
-            lifts = placement.ground_lifts(heights, radius, SOLE)
             bpy.context.scene.frame_set(1)
             rest_lift = SOLE - lowest_foot(armature)
         move_pelvis(armature, track, delta, lifts, rest_lift)
@@ -299,8 +298,18 @@ def main(job):
     for warning in job["warnings"]:
         print(f"Attention : {warning}")
     base = Path(job["out"]) / job["stem"]
-    groups = [(f"{base}_{name}", objs) for name, objs in people] if job["separate"] else [
-        (str(base), [o for _, objs in people for o in objs])]
+    margin = arms.LEVELS.get(job.get("arms", "Non"))
+    if margin is not None:
+        frames = range(scene.frame_start, scene.frame_end + 1)
+        for armature, (name, _) in zip(armatures, people):
+            print(f"{name} : bras écartés sur {spread.apply(armature, frames, margin)} image(s)")
+    shown = people
+    if job.get("character"):  # Unity garde le squelette : il fait lui-même le transfert
+        frames = range(scene.frame_start, scene.frame_end + 1)
+        shown = [(name, retarget.apply(armature, tpose, job["character"], name, frames, heading, SOLE))
+                 for armature, (name, _), tpose in zip(armatures, people, rotations)]
+    groups = [(f"{base}_{name}", objs) for name, objs in shown] if job["separate"] else [
+        (str(base), [o for _, objs in shown for o in objs])]
     for path, objects in groups:
         export(objects, path, [f for f in job["formats"] if f != "fbx_unity"])
         if "blend" in job["formats"]:
@@ -311,6 +320,8 @@ def main(job):
             bpy.ops.wm.save_as_mainfile(filepath=f"{path}.blend", copy=True)
             for obj, collection in others:
                 collection.objects.link(obj)
+    if "glb" in job["formats"]:
+        aframe.write(job["out"], job["stem"])
     if "fbx_unity" in job["formats"]:  # en dernier : la pose de repos est modifiée
         export_unity(armatures, people, rotations, base, job["mannequin"])
     print("100%|")

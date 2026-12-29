@@ -22,7 +22,8 @@ SMOOTHING = {"Léger (6 Hz)": 6.0, "Moyen (4 Hz)": 4.0, "Fort (3 Hz)": 3.0, "Ada
 
 
 def build_config(video, preset, *, persons=None, height=1.65, side="front",
-                 ik=True, augmentation=False, smoothing="Léger (6 Hz)", time_range=(), device="auto", level_camera=True):
+                 ik=True, augmentation=False, smoothing="Léger (6 Hz)", time_range=(), device="auto", level_camera=True,
+                 turning=False, use_depth=False):
     """Retourne la configuration COMPLÈTE transmise à Sports2D."""
     from Sports2D.Sports2D import DEFAULT_CONFIG  # import tardif (lent)
 
@@ -45,6 +46,12 @@ def build_config(video, preset, *, persons=None, height=1.65, side="front",
     cfg["post-processing"]["butterworth"]["cut_off_frequency"] = SMOOTHING[smoothing]
     if smoothing.startswith("Adaptatif"):  # lu par app/core/launch.py
         cfg["post-processing"]["butterworth"]["adaptive"] = True
+    if turning:  # la correction a besoin de la 3D et de l'augmentation ; lu par app/core/launch.py
+        cfg["kinematics"].update(do_ik=True, do_augmentation=True)
+        cfg["post-processing"]["turning"] = True
+    if use_depth:  # la mesure est appliquée juste avant l'augmentation
+        cfg["kinematics"].update(do_ik=True, do_augmentation=True)
+        cfg["post-processing"]["use_depth"] = True
     return cfg
 
 
@@ -54,6 +61,8 @@ def output_dir(video):
 
 # Commentaire TOML : Sports2D plante sur toute clé qu'il ne connaît pas
 ADAPTIVE_MARK = "# lissage = adaptatif"
+TURNING_MARK = "# rotations = oui"
+DEPTH_MARK = "# profondeur = oui"
 
 
 def write_config(cfg):
@@ -64,5 +73,9 @@ def write_config(cfg):
     path = folder / "reglages.toml"
     adaptive = cfg["post-processing"]["butterworth"].pop("adaptive", False)
     mark = f"\n{ADAPTIVE_MARK}\n" if adaptive else ""
+    if cfg["post-processing"].pop("turning", False):
+        mark += f"\n{TURNING_MARK}\n"
+    if cfg["post-processing"].pop("use_depth", False):
+        mark += f"\n{DEPTH_MARK}\n"
     path.write_text(rtoml.dumps(cfg) + mark, encoding="utf-8")
     return path

@@ -1,4 +1,6 @@
 """Extrait d'un .bag (ROS1) : RVB en .mp4, profondeur en .mp4 (fausses couleurs) et .npz (mm)."""
+import json
+import re
 import shutil
 import struct
 import sys
@@ -8,8 +10,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 from rosbags.rosbag1 import Reader
+from rosbags.typesys import Stores, get_types_from_msg, get_typestore
 
 DEPTH = ("16uc1", "mono16", "z16")
+# L'infrarouge a le même encodage que la profondeur : on le reconnaît à son nom (Orbbec : capteur 1)
+INFRARED = re.compile(r"frameType_1$|infra|/ir[0-9]?(/|_|$)", re.IGNORECASE)
+PROFILES = {2: "color", 3: "depth"}  # types de flux Orbbec
 
 
 def parse_image(raw):
@@ -37,11 +43,35 @@ def find_streams(reader):
         if conn.msgtype.endswith("/Image") and conn.msgcount:
             _, _, raw = next(reader.messages(connections=[conn]))
             kind = "depth" if parse_image(raw)[2] in DEPTH else "rgb"
+            if INFRARED.search(conn.topic):
+                continue
             # Couleur : ignore les flux à un canal (infrarouge)
             if kind == "rgb" and parse_image(raw)[2].startswith(("mono", "8uc1", "y8")):
                 continue
             found.setdefault(kind, conn)
     return found
+
+
+def calibration(reader):
+    """Calibration Orbbec (couleur, profondeur, passage de l'une à l'autre), ou None."""
+    store, found = get_typestore(Stores.ROS1_NOETIC), {}
+    for conn in reader.connections:
+        if "streamProfile" not in conn.topic:
+            continue
+        if conn.msgtype not in store.fielddefs:  # type propre à Orbbec, défini dans le .bag
+            store.register(get_types_from_msg(getattr(conn.msgdef, "data", conn.msgdef), conn.msgtype))
+        _, _, raw = next(reader.messages(connections=[conn]))
+        profile = store.deserialize_ros1(raw, conn.msgtype)
+        kind = PROFILES.get(profile.streamType)
+        if not kind:
+            continue
+        found[kind] = {"width": int(profile.width), "height": int(profile.height),
+                       "intrinsic": [float(v) for v in profile.cameraIntrinsic],
+                       "distortion": [float(v) for v in profile.cameraDistortion]}
+        if kind == "depth":
+            found["depth_to_color"] = {"rotation": [float(v) for v in profile.rotationMatrix],
+                                       "translation": [float(v) for v in profile.translationMatrix]}
+    return found if len(found) == 3 else None
 
 
 def fps_of(reader, conn):
@@ -73,6 +103,20 @@ def extract(bag, data):
         if not streams:
             raise ValueError("aucun flux image trouvé dans ce fichier")
         total, done = sum(c.msgcount for c in streams.values()), 0
+        try:
+            calib = calibration(reader) if "depth" in streams else None
+        except Exception as error:  # un format inconnu ne doit pas bloquer l'extraction
+            print(f"Calibration illisible : {error}")
+            calib = None
+        if calib:  # instants des images, pour associer couleur et profondeur
+            stamps = {k: [t for _, t, _ in reader.messages(connections=[c])] for k, c in streams.items()}
+            start = min(s[0] for s in stamps.values())
+            calib["times_ms"] = {k: [round((t - start) / 1e6, 1) for t in s] for k, s in stamps.items()}
+            path = depth_dir / f"{name}_calib.json"
+            path.write_text(json.dumps(calib), encoding="utf-8")
+            print(f"Créé : {path}")
+        elif "depth" in streams:
+            print("Pas de calibration : la profondeur ne pourra pas être alignée sur la couleur")
         for kind, conn in streams.items():
             fps, writer, archive, entry = fps_of(reader, conn), None, None, None
             temp = depth_dir / f"{name}_{kind}.part.mp4"
