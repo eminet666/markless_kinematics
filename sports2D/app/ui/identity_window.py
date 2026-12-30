@@ -11,6 +11,7 @@ import cv2
 from app.core import config, identity, names, recompute
 from app.core.runner import Runner
 from app.ui import theme as th
+from app.ui import tooltip
 
 PAD = 12
 COLORS = [(232, 115, 26), (48, 49, 217), (62, 142, 30), (0, 171, 249), (173, 68, 142)]  # BGR
@@ -60,7 +61,10 @@ class IdentityWindow(tk.Toplevel):
         for text, command in [("Lecture / pause", self.toggle), ("◀ image", lambda: self.show(self.pos - 1)),
                               ("image ▶", lambda: self.show(self.pos + 1)),
                               ("Début ici (I)", self.mark_in), ("Fin ici (O)", self.mark_out)]:
-            th.button(play, text, command, kind="neutral").pack(side="left", padx=(0, 6))
+            b = th.button(play, text, command, kind="neutral")
+            b.pack(side="left", padx=(0, 6))
+            if command in (self.mark_in, self.mark_out):
+                tooltip.add("mark", b)
         self.info = th.label(play, "")
         self.info.pack(side="right")
 
@@ -78,16 +82,21 @@ class IdentityWindow(tk.Toplevel):
             ("Annuler la dernière", self.undo)]]
         for b in self.buttons:
             b.pack(side="left", padx=(0, 6))
+        for key, b in zip(("swap", "merge", "cut_person"), self.buttons):
+            tooltip.add(key, b)
 
         final = tk.Frame(bottom, bg=th.CARD)
         final.pack(fill="x")
         self.rotate = tk.BooleanVar(value=False)
-        tk.Checkbutton(final, text="Corriger les rotations (expérimental)" if not oriented else
-                       "Rotations déjà corrigées", variable=self.rotate, bg=th.CARD, font=th.FONT,
-                       activebackground=th.CARD, state="disabled" if oriented else "normal",
-                       command=self.refresh).pack(side="left")
+        rotate = tk.Checkbutton(final, text="Corriger les rotations (expérimental)" if not oriented else
+                                "Rotations déjà corrigées", variable=self.rotate, bg=th.CARD, font=th.FONT,
+                                activebackground=th.CARD, state="disabled" if oriented else "normal",
+                                command=self.refresh)
+        rotate.pack(side="left")
+        tooltip.add("rotate", rotate)
         self.apply = th.button(final, "Appliquer et recalculer", self.run, primary=True, kind="result")
         self.apply.pack(side="right")
+        tooltip.add("apply", self.apply)
         self.status = th.label(bottom, "", fg=th.MUTED)
         self.status.pack(anchor="w", pady=(6, 0))
 

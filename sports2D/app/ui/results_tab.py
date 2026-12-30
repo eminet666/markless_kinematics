@@ -5,6 +5,7 @@ from tkinter import messagebox, ttk
 
 from app.core import config, export, names, review, summary
 from app.ui import theme as th
+from app.ui import tooltip
 
 COLUMNS = summary.HEADER
 
@@ -33,13 +34,19 @@ class ResultsTab(tk.Frame):
             b = th.button(bar, text, command, kind="result")
             b.pack(side="left", padx=(8, 0))
             self.actions.append(b)
+        for key, index in (("video", 0), ("compare", 2), ("correct", 4)):
+            tooltip.add(key, self.actions[index])
         self.purge = th.button(bar, "Vider les archives", self.clear, kind="danger")
         self.purge.pack(side="right")
+        tooltip.add("purge", self.purge)
         self.table = ttk.Treeview(self, columns=COLUMNS, show="headings", height=3)
         for name in COLUMNS:
             self.table.heading(name, text=name)
             self.table.column(name, width=95, anchor="center")
         self.table.pack(fill="x", pady=8)
+        # Même ordre que summary.HEADER ; la colonne « Personne » n'a pas de bulle
+        tooltip.add_headings(self.table, dict(zip(COLUMNS[1:], (
+            "verdict", "tracked", "median", "p95", "max", "bad", "shake_mm", "shake_deg"))))
         self.names = tk.Frame(self, bg=th.BG)
         self.names.pack(fill="x")
         self.details = tk.Text(self, bg=th.CARD, fg=th.TEXT, font=("Consolas", 10), relief="flat",

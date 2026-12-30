@@ -7,6 +7,7 @@ import cv2
 
 from app.core import config, cut
 from app.ui import theme as th
+from app.ui import tooltip
 
 PAD = 12
 
@@ -38,7 +39,10 @@ class CutWindow(tk.Toplevel):
         for text, command in [("Lecture / pause", self.toggle), ("◀ image", lambda: self.show(self.pos - 1)),
                               ("image ▶", lambda: self.show(self.pos + 1)),
                               ("Début ici (I)", self.mark_in), ("Fin ici (O)", self.mark_out)]:
-            th.button(bottom, text, command).pack(side="left", padx=(0, 6))
+            b = th.button(bottom, text, command)
+            b.pack(side="left", padx=(0, 6))
+            if command in (self.mark_in, self.mark_out):
+                tooltip.add("mark", b)
         self.ok = th.button(bottom, "Créer l’extrait", self.export, primary=True)
         self.ok.pack(side="right")
 

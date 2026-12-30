@@ -2,9 +2,10 @@ import re
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from app.core import config, review, session, summary
+from app.core import config, depth_step, review, session, summary
 from app.core.runner import Runner
 from app.ui import theme as th
+from app.ui import tooltip
 from app.ui.export_tab import ExportTab
 from app.ui.results_tab import ResultsTab
 from app.ui.video_tab import VideoTab
@@ -62,6 +63,7 @@ class App:
         self.current.pack(side="left", padx=20)
         self.check_btn = th.button(header, "Vérifier l’installation", self.check)
         self.check_btn.pack(side="right")
+        tooltip.add("check", self.check_btn)
         nav = tk.Frame(self.root, bg=th.CARD)
         nav.pack(fill="x")
         self.progress = ttk.Progressbar(self.root, maximum=100)
@@ -118,28 +120,41 @@ class App:
         form.pack(anchor="w")
         expert = tk.Frame(page, bg=th.CARD, highlightbackground=th.BORDER, highlightthickness=1,
                           padx=16, pady=12)
+        keys = {form: ("preset", "persons", "smoothing"),
+                expert: ("height", "side", "device", "range", "range")}
         for parent, rows in ((form, fields), (expert, expert_fields)):
             for i, (text, widget, var, values, width) in enumerate(rows):
-                th.label(parent, text).grid(row=i, column=0, sticky="w", pady=3)
+                title = th.label(parent, text)
+                title.grid(row=i, column=0, sticky="w", pady=3)
                 extra = {"values": values, "state": "readonly"} if values else {}
-                widget(parent, textvariable=var, width=width, **extra).grid(row=i, column=1, sticky="w", padx=(10, 0))
-        for j, (text, var) in enumerate([("Squelette 3D (requis pour Blender)", self.ik),
-                                         ("Augmentation des marqueurs", self.augment),
-                                         ("Caméra de niveau (horizon à 0°)", self.level)], len(expert_fields)):
-            tk.Checkbutton(expert, text=text, variable=var, bg=th.CARD, font=th.FONT,
-                           activebackground=th.CARD).grid(row=j, column=0, columnspan=2, sticky="w")
+                field = widget(parent, textvariable=var, width=width, **extra)
+                field.grid(row=i, column=1, sticky="w", padx=(10, 0))
+                tooltip.add(keys[parent][i], title, field)
+        for j, (text, var, key) in enumerate([("Squelette 3D (requis pour Blender)", self.ik, "ik"),
+                                              ("Augmentation des marqueurs", self.augment, "augment"),
+                                              ("Caméra de niveau (horizon à 0°)", self.level, "level")],
+                                             len(expert_fields)):
+            box = tk.Checkbutton(expert, text=text, variable=var, bg=th.CARD, font=th.FONT,
+                                 activebackground=th.CARD)
+            box.grid(row=j, column=0, columnspan=2, sticky="w")
+            tooltip.add(key, box)
 
         def toggle():
             shown = expert.winfo_ismapped()
             expert.pack_forget() if shown else expert.pack(side="left", fill="y")
             more.config(text="Réglages experts ▸" if shown else "Réglages experts ◂")
 
-        tk.Checkbutton(card, text="La personne tourne (profil, dos) · expérimental", variable=self.turning,
-                       bg=th.CARD, font=th.FONT, activebackground=th.CARD).pack(anchor="w", pady=(8, 0))
-        tk.Checkbutton(card, text="Utiliser la profondeur du .bag (bras)", variable=self.use_depth,
-                       bg=th.CARD, font=th.FONT, activebackground=th.CARD).pack(anchor="w")
+        turning = tk.Checkbutton(card, text="La personne tourne (profil, dos) · expérimental", variable=self.turning,
+                                 bg=th.CARD, font=th.FONT, activebackground=th.CARD)
+        turning.pack(anchor="w", pady=(8, 0))
+        depth = tk.Checkbutton(card, text="Utiliser la profondeur du .bag (bras)", variable=self.use_depth,
+                               bg=th.CARD, font=th.FONT, activebackground=th.CARD)
+        depth.pack(anchor="w")
+        tooltip.add("turning", turning)
+        tooltip.add("depth", depth)
         more = th.button(card, "Réglages experts ▸", toggle, kind="neutral")
         more.pack(anchor="w", pady=10)
+        tooltip.add("expert", more)
         actions = tk.Frame(card, bg=th.CARD)
         actions.pack(anchor="w")
         self.run_btn = th.button(actions, "Lancer l’analyse", self.run, primary=True)
@@ -248,6 +263,8 @@ class App:
         self.launch([str(config.ROOT / "app" / "core" / "launch.py"), "--config", str(path)], after=self.analysed)
         if cfg["base"]["person_ordering_method"] == "on_click":
             self.write("Dans la fenêtre de sélection, cliquez sur CHAQUE personne à analyser avant de valider.\n")
+        if self.use_depth.get() and not depth_step.files(cfg["base"]["video_input"][0]):
+            self.write("Profondeur non utilisée : aucun fichier de profondeur pour cette vidéo.\n")
         if old:
             self.write(f"Analyse précédente archivée : {old.name}\n")
 

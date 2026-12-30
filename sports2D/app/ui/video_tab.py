@@ -7,6 +7,7 @@ import cv2
 
 from app.core import config
 from app.ui import theme as th
+from app.ui import tooltip
 from app.ui.cut_window import CutWindow
 
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv"}
@@ -27,6 +28,8 @@ class VideoTab(tk.Frame):
         self.cut = th.button(row, "Couper…", lambda: CutWindow(app.root, self.path(), self.refresh))
         for b in (self.add, self.bag, self.cut):
             b.pack(side="left", padx=(0, 6))
+        tooltip.add("bag", self.bag)
+        tooltip.add("couper", self.cut)
         self.info = th.label(left, "", th.SMALL, th.MUTED)
         self.info.pack(anchor="w", pady=8)
         self.screen = tk.Label(self, bg=th.TEXT)

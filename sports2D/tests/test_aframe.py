@@ -10,9 +10,9 @@ class AframeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(aframe.write(tmp, "v"))
             (Path(tmp) / "v.glb").write_bytes(b"glTF")
-            text = aframe.write(tmp, "<v>").read_text(encoding="utf-8")
+            text = aframe.write(tmp, "a&b").read_text(encoding="utf-8")  # « & » : à échapper, valide sous Windows
             self.assertIn('["Z2xURg=="]', text)
-            self.assertIn("&lt;v&gt;", text)
+            self.assertIn("a&amp;b", text)
             self.assertNotIn("__MODELS__", text)
 
 

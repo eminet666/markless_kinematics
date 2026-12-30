@@ -49,9 +49,13 @@ def build_config(video, preset, *, persons=None, height=1.65, side="front",
     if turning:  # la correction a besoin de la 3D et de l'augmentation ; lu par app/core/launch.py
         cfg["kinematics"].update(do_ik=True, do_augmentation=True)
         cfg["post-processing"]["turning"] = True
-    if use_depth:  # la mesure est appliquée juste avant l'augmentation
-        cfg["kinematics"].update(do_ik=True, do_augmentation=True)
-        cfg["post-processing"]["use_depth"] = True
+    if use_depth:
+        from app.core import depth_step  # import tardif (numpy)
+
+        # Sans fichiers de profondeur (webcam, extrait découpé), les choix de l'écran sont respectés
+        if depth_step.files(video):  # la mesure est appliquée juste avant l'augmentation
+            cfg["kinematics"].update(do_ik=True, do_augmentation=True)
+            cfg["post-processing"]["use_depth"] = True
     return cfg
 
 

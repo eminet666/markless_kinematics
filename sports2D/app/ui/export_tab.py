@@ -5,6 +5,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from app.core import arms, config, data_export, export, names, placement
 from app.ui import theme as th
+from app.ui import tooltip
 from app.ui.results_tab import open_path, result_folders
 
 FORMATS = {"blend": "Blender (.blend)", "fbx_unity": "Unity (.fbx)",
@@ -28,29 +29,45 @@ class ExportTab(tk.Frame):
             card = th.card(body, side="left", fill="y", padx=(0, 12))
             th.label(card, title).pack(anchor="w")
             for text, var in items:
-                tk.Checkbutton(card, text=text, variable=var, bg=th.CARD, font=th.FONT,
-                               activebackground=th.CARD).pack(anchor="w")
+                box = tk.Checkbutton(card, text=text, variable=var, bg=th.CARD, font=th.FONT,
+                                     activebackground=th.CARD)
+                box.pack(anchor="w")
+                key = next((k for k, v in self.formats.items() if v is var),
+                           "separate" if var is self.separate else "mannequin")
+                tooltip.add("data" if key in data_export.FORMATS else key, box)
         self.arms = tk.StringVar(value="Non")
-        th.label(card, "Écarter les bras").pack(anchor="w", pady=(6, 0))  # dans la carte « Options »
-        ttk.Combobox(card, textvariable=self.arms, values=list(arms.LEVELS), state="readonly", width=10).pack(anchor="w")
+        title = th.label(card, "Écarter les bras")  # dans la carte « Options »
+        title.pack(anchor="w", pady=(6, 0))
+        choice = ttk.Combobox(card, textvariable=self.arms, values=list(arms.LEVELS), state="readonly", width=10)
+        choice.pack(anchor="w")
+        tooltip.add("arms", title, choice)
         self.placement, self.tpose = tk.StringVar(value="reelle"), tk.BooleanVar(value=False)
         card = th.card(body, side="left", fill="y", padx=(0, 12))
-        th.label(card, "Placement").pack(anchor="w")
+        title = th.label(card, "Placement")
+        title.pack(anchor="w")
+        tooltip.add("placement", title)
         for key, text in placement.MODES.items():
-            tk.Radiobutton(card, text=text, value=key, variable=self.placement, bg=th.CARD,
-                           font=th.FONT, activebackground=th.CARD).pack(anchor="w")
+            radio = tk.Radiobutton(card, text=text, value=key, variable=self.placement, bg=th.CARD,
+                                   font=th.FONT, activebackground=th.CARD)
+            radio.pack(anchor="w")
+            tooltip.add("placement", radio)
         self.ground = tk.BooleanVar(value=True)
-        tk.Checkbutton(card, text="Poser au sol", variable=self.ground, bg=th.CARD,
-                       font=th.FONT, activebackground=th.CARD).pack(anchor="w", pady=(6, 0))
-        tk.Checkbutton(card, text="Garder la T-pose (image 0)", variable=self.tpose, bg=th.CARD,
-                       font=th.FONT, activebackground=th.CARD).pack(anchor="w", pady=(6, 0))
+        for key, text, var in (("ground", "Poser au sol", self.ground),
+                               ("tpose", "Garder la T-pose (image 0)", self.tpose)):
+            box = tk.Checkbutton(card, text=text, variable=var, bg=th.CARD,
+                                 font=th.FONT, activebackground=th.CARD)
+            box.pack(anchor="w", pady=(6, 0))
+            tooltip.add(key, box)
         self.character_memory = config.DATA / "personnage.txt"
         kept = self.character_memory.read_text(encoding="utf-8") if self.character_memory.is_file() else ""
         self.character = tk.StringVar(value=kept)
         line = tk.Frame(self, bg=th.BG)
         line.pack(fill="x", pady=(0, 6))
-        th.label(line, "Personnage Mixamo (.fbx)").pack(side="left")
-        ttk.Entry(line, textvariable=self.character, width=52).pack(side="left", padx=8)
+        title = th.label(line, "Personnage Mixamo (.fbx)")
+        title.pack(side="left")
+        field = ttk.Entry(line, textvariable=self.character, width=52)
+        field.pack(side="left", padx=8)
+        tooltip.add("character", title, field)
         th.button(line, "…", self.browse_character, kind="neutral").pack(side="left")
         th.button(line, "Aucun", lambda: self.character.set(""), kind="neutral").pack(side="left", padx=8)
         self.memory = config.DATA / "blender.txt"
@@ -58,8 +75,11 @@ class ExportTab(tk.Frame):
         self.blender = tk.StringVar(value=saved)
         row = tk.Frame(self, bg=th.BG)
         row.pack(fill="x")
-        th.label(row, "Blender 4.5").pack(side="left")
-        ttk.Entry(row, textvariable=self.blender, width=60).pack(side="left", padx=8)
+        title = th.label(row, "Blender 4.5")
+        title.pack(side="left")
+        field = ttk.Entry(row, textvariable=self.blender, width=60)
+        field.pack(side="left", padx=8)
+        tooltip.add("blender", title, field)
         th.button(row, "…", self.browse, kind="neutral").pack(side="left")
         actions = tk.Frame(self, bg=th.BG)
         actions.pack(fill="x", pady=10)
